@@ -1,137 +1,192 @@
-import subprocess
-import logging
-from os import path
-from settings import SettingsManager
-from helpers import get_user
-import re
+"""
+VN Hider - DeckyLoader Plugin backend
 
-USER = get_user()
-HOME_PATH = "/home/" + USER
-HOMEBREW_PATH = HOME_PATH + "/homebrew"
+Provides a method to hide/unhide all games from a target collection (default: "VN")
+by editing Steam's localconfig.vdf user-collections JSON string.
+"""
 
-logging.basicConfig(filename="/tmp/tunneldeck.log",
-                    format='[TunnelDeck] %(asctime)s %(levelname)s %(message)s',
-                    filemode='w+',
-                    force=True)
-logger=logging.getLogger()
-logger.setLevel(logging.INFO)
+from __future__ import annotations
 
-def connection_mapper(xn):
-    components = re.split(r'\s{2,}', xn)
-    return {
-        "name": components[0],
-        "uuid": components[1],
-        "type": components[2],
-        "device": components[3],
-        "connected": False if components[3] == '--' else True
-    }
+import json
+import os
+import shutil
+from datetime import datetime
+from typing import Dict, List, Optional, Set
 
-def get_active_connection():
-    result = subprocess.run(["nmcli", "connection", "show", "--active"], text=True, capture_output=True).stdout
-    connections = result.splitlines()
-    connections.pop(0)
-    mapped = map(connection_mapper, connections)
-    return next(filter(lambda xn: xn["type"] == 'wifi' or xn["type"] == 'ethernet', mapped), None)
+try:
+    from decky import logger  # type: ignore
+except Exception:  # pragma: no cover - fallback logger
+    import logging
 
-def run_install_script():
-    logger.info("Running Install Script")
-    subprocess.run(["bash", path.dirname(__file__) + "/extensions/install"], cwd=path.dirname(__file__) + "/extensions")
+    logging.basicConfig(
+        filename="/tmp/vn_hider.log",
+        format="[VNHider] %(asctime)s %(levelname)s %(message)s",
+        filemode="a",
+        force=True,
+    )
+    logger = logging.getLogger("vnhider")
+    logger.setLevel(logging.INFO)
 
-def run_uninstall_script():
-    logger.info("Running Uninstall Script")
-    subprocess.run(["bash", path.dirname(__file__) + "/extensions/uninstall"], cwd=path.dirname(__file__) + "/extensions")
+
+STEAM_PATH = os.path.expanduser("~/.local/share/Steam")
+
+
+def _get_localconfig_path(steamid: str) -> str:
+    return os.path.join(STEAM_PATH, "userdata", str(steamid), "config", "localconfig.vdf")
+
+
+def _ensure_parent_dir(path: str) -> None:
+    parent = os.path.dirname(path)
+    if not os.path.isdir(parent):
+        raise RuntimeError(f"Pasta não encontrada: {parent}")
+
+
+def _backup_file(file_path: str) -> Optional[str]:
+    if not os.path.isfile(file_path):
+        return None
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup_path = f"{file_path}.bak-{timestamp}"
+    shutil.copy2(file_path, backup_path)
+    return backup_path
+
+
+def _load_vdf(file_path: str) -> Dict:
+    try:
+        import vdf  # type: ignore
+    except Exception as exc:  # pragma: no cover
+        raise RuntimeError(
+            "Dependência Python 'vdf' ausente. Instale via requirements.txt."
+        ) from exc
+
+    with open(file_path, "r", encoding="utf-8") as f:
+        return vdf.load(f)
+
+
+def _dump_vdf(data: Dict, file_path: str) -> None:
+    import vdf  # type: ignore
+
+    with open(file_path, "w", encoding="utf-8") as f:
+        vdf.dump(data, f, pretty=True)
+
+
+def _load_user_collections(localconfig_path: str) -> Dict:
+    data = _load_vdf(localconfig_path)
+    store = data.get("UserLocalConfigStore", {})
+    uc_str = store.get("user-collections")
+    if not uc_str:
+        logger.info("user-collections não encontrado. Inicializando estrutura vazia.")
+        return {"collections": {}}
+    try:
+        return json.loads(uc_str)
+    except Exception as exc:
+        raise RuntimeError("Falha ao desserializar user-collections JSON.") from exc
+
+
+def _save_user_collections(localconfig_path: str, uc: Dict) -> None:
+    data = _load_vdf(localconfig_path)
+    data.setdefault("UserLocalConfigStore", {})["user-collections"] = json.dumps(
+        uc, separators=(",", ":")
+    )
+    _dump_vdf(data, localconfig_path)
+
+
+def _find_collection_key(uc: Dict, display_name: str) -> Optional[str]:
+    display_name_lower = display_name.lower()
+    collections: Dict = uc.get("collections", {})
+
+    # New style: from-tag-<name>
+    key = f"from-tag-{display_name}"
+    if key in collections:
+        return key
+
+    # Case-insensitive matching for safety
+    for k in collections.keys():
+        if k.lower() == f"from-tag-{display_name_lower}":
+            return k
+
+    # Legacy: uc-<hash> with display_name inside
+    for k, col in collections.items():
+        try:
+            if k.startswith("uc-") and str(col.get("display_name", "")).lower() == display_name_lower:
+                return k
+        except Exception:
+            continue
+
+    return None
+
+
+def _ensure_hidden_collection(uc: Dict) -> str:
+    collections: Dict = uc.setdefault("collections", {})
+    for k, col in collections.items():
+        display = str(col.get("display_name", "")).lower()
+        built_in = str(col.get("built_in", "")).lower()
+        if built_in == "hidden" or display == "hidden":
+            collections.setdefault(k, {}).setdefault("appids", [])
+            return k
+
+    # Create if missing
+    key = "from-tag-Hidden"
+    collections[key] = {"display_name": "Hidden", "built_in": "hidden", "appids": []}
+    return key
+
+
+def set_hidden_for_collection_impl(
+    steamid: str, display_name: str, hide: bool
+) -> Dict[str, int]:
+    localconfig_path = _get_localconfig_path(steamid)
+    _ensure_parent_dir(localconfig_path)
+    if not os.path.isfile(localconfig_path):
+        raise RuntimeError(
+            f"Arquivo não encontrado: {localconfig_path}. Abra a Steam ao menos uma vez."
+        )
+
+    backup = _backup_file(localconfig_path)
+    if backup:
+        logger.info(f"Backup criado: {backup}")
+
+    uc = _load_user_collections(localconfig_path)
+
+    col_key = _find_collection_key(uc, display_name)
+    if not col_key:
+        raise RuntimeError(f"Coleção '{display_name}' não encontrada em user-collections.")
+
+    target_appids: Set[int] = set(int(a) for a in uc["collections"][col_key].get("appids", []))
+
+    hidden_key = _ensure_hidden_collection(uc)
+    current_hidden: Set[int] = set(int(a) for a in uc["collections"][hidden_key].get("appids", []))
+
+    if hide:
+        new_hidden = current_hidden | target_appids
+    else:
+        new_hidden = current_hidden - target_appids
+
+    uc["collections"][hidden_key]["appids"] = sorted(int(a) for a in new_hidden)
+
+    _save_user_collections(localconfig_path, uc)
+
+    return {"hidden_count": len(new_hidden), "affected": len(target_appids)}
+
 
 class Plugin:
+    async def _main(self) -> None:
+        logger.info("VNHider loaded.")
 
-    settings: SettingsManager = SettingsManager("tunneldeck", path.join(HOMEBREW_PATH, "settings"))
+    async def set_hidden_for_collection(self, steamid: str, display_name: str, hide: bool) -> Dict[str, int]:
+        """Hide/unhide all appids in a collection by toggling Hidden membership.
 
-    async def _main(self):
-        logger.info("Loading OpenVPN setting")
-        openvpn_enabled = self.settings.getSetting("openvpn_enabled", False)
-        if openvpn_enabled:
-            logger.info("OpenVPN enabled: " + "yes" if openvpn_enabled else "no")
-            run_install_script()
-
-    # Lists the connections from network manager.
-    # If device is -- then it's disconnected.
-    async def show(self):
-        result = subprocess.run(["nmcli", "connection", "show"], text=True, capture_output=True).stdout
-        connections = result.splitlines()
-        connections.pop(0)        
-        mapped = map(connection_mapper, connections)
-        return list(mapped)
-
-    # Establishes a connection to a VPN
-    async def up(self, uuid):
-        logger.info("OPENING connection to: " + uuid)
-        result = subprocess.run(["nmcli", "connection", "up", uuid], text=True, capture_output=True).stdout
+        Args:
+            steamid: SteamID64 do usuário
+            display_name: Nome da coleção (ex.: "VN")
+            hide: True para ocultar, False para desocultar
+        Returns:
+            Dict com contagem de apps afetados e total oculto
+        """
+        logger.info(
+            f"set_hidden_for_collection steamid={steamid} display_name={display_name} hide={hide}"
+        )
+        result = set_hidden_for_collection_impl(steamid=steamid, display_name=display_name, hide=bool(hide))
+        logger.info(f"Resultado: {result}")
         return result
 
-    # Closes a connection to a VPN
-    async def down(self, uuid):
-        logger.info("CLOSING connection to: " + uuid)
-        result = subprocess.run(["nmcli", "connection", "down", uuid], text=True, capture_output=True).stdout
-        return result
-
-    # Checks if IPV6 is disabled on Wi-Fi
-    async def active_connection(self):
-        connection = get_active_connection()
-        if connection == None:
-            return None
-
-        result = subprocess.run(["nmcli", "connection", "show", connection["uuid"], "|", "grep", "ipv6.method"], text=True, capture_output=True).stdout
-        connection["ipv6_disabled"] = True if "disabled" in result else False
-        return connection
-
-    # Disables IPV6 on currently active connection
-    async def disable_ipv6(self):
-        connection = get_active_connection()
-        if connection == None:
-            return True
-        
-        logger.info("DISABLING IPV6 for: " + connection["uuid"])
-        subprocess.run(["nmcli", "connection", "modify", connection["uuid"], "ipv6.method", "disabled"])
-        subprocess.run(["systemctl", "restart", "NetworkManager"])
-        return True
-
-    # Enable IPV6 on currently active connection
-    async def enable_ipv6(self):
-        connection = get_active_connection()
-        if connection == None:
-            return True
-        
-        logger.info("ENABLING IPV6 for: " + connection["uuid"])
-        subprocess.run(["nmcli", "connection", "modify", connection["uuid"], "ipv6.method", "auto"])
-        subprocess.run(["systemctl", "restart", "NetworkManager"])
-        return True
-
-    # Checks if the OpenVPN package is installed
-    async def is_openvpn_pacman_installed(self):
-        try:
-            subprocess.run(["pacman", "-Qi", "networkmanager-openvpn"], check=True)
-            return True
-        except subprocess.CalledProcessError:
-            return False
-
-    # The OpenVPN setting
-    async def is_openvpn_enabled(self):
-        return self.settings.getSetting("openvpn_enabled", False)
-
-    # Enable OpenVPN
-    async def enable_openvpn(self):
-        logger.info("Enabling OpenVPN")
-        self.settings.setSetting("openvpn_enabled", True)
-        run_install_script()
-        return True
-
-    # Disable OpenVPN
-    async def disable_openvpn(self):
-        logger.info("Disabling OpenVPN")
-        self.settings.setSetting("openvpn_enabled", False)
-        run_uninstall_script()
-        return True
-
-    # Clean-up on aisle 5
-    async def _unload(self):
-        subprocess.run(["bash", path.dirname(__file__) + "/extensions/uninstall"], cwd=path.dirname(__file__) + "/extensions")
-        pass
+    async def _unload(self) -> None:
+        logger.info("VNHider unloaded.")
