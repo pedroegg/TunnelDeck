@@ -4,9 +4,10 @@ import {
   PanelSectionRow,
   ServerAPI,
   staticClasses,
-  ToggleField,
   ButtonItem,
-  Navigation
+  showModal,
+  ConfirmModal,
+  Focusable
 } from "decky-frontend-lib";
 
 import {
@@ -15,149 +16,277 @@ import {
   useState
 } from "react";
 
-import { FaShieldAlt } from "react-icons/fa";
+import { FaEyeSlash, FaEye, FaGamepad, FaInfoCircle } from "react-icons/fa";
 
-type Connection = {
-  name: string,
-  uuid: string,
-  type: string,
-  connected: boolean,
-  ipv6_disabled?: boolean
+type VNCollectionInfo = {
+  found: boolean;
+  total_games?: number;
+  hidden_games?: number;
+  visible_games?: number;
+  collection_key?: string;
+  message?: string;
+}
+
+type ActionResult = {
+  success: boolean;
+  message: string;
+  affected_games: number;
+  total_hidden?: number;
+  action: 'hide' | 'unhide';
+  restart_recommended?: boolean;
 }
 
 const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
 
-  const [ loaded, setLoaded ] = useState(false);
-  const [ connections, setConnections ] = useState<Connection[]>([]);
-  const [ activeConnection, setActiveConnection ] = useState<Connection>();
-  const [ ipv6Disabled, setIpv6Disabled ] = useState(false);
-  const [ openVPNEnabled, setOpenVPNEnabled ] = useState(false);
-  const [ openVPNDisabled, setOpenVPNDisabled ] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [vnInfo, setVnInfo] = useState<VNCollectionInfo>({ found: false });
+  const [isProcessing, setIsProcessing] = useState(false);
 
-  const loadConnections = async () => {
-
+  const loadVNInfo = async () => {
     try {
-      const activeConnectionResponse = await serverAPI.callPluginMethod<{}, Connection>('active_connection', {});
-      const activeConnection = activeConnectionResponse.result as Connection;
-      setActiveConnection(activeConnection);
-      setIpv6Disabled((activeConnection.ipv6_disabled) ? true : false);
+      const response = await serverAPI.callPluginMethod<{}, VNCollectionInfo>('get_vn_collection_info', {});
+      const info = response.result as VNCollectionInfo;
+      setVnInfo(info);
     } catch (error) {
-      console.error(error);
-    }
-
-    try {
-      const openVPNDisabled = await serverAPI.callPluginMethod<{}, boolean>('is_openvpn_pacman_installed', {});
-      setOpenVPNDisabled(openVPNDisabled.result as boolean);
-    } catch (error) {
-      console.error(error);
-    }
-
-    if(!openVPNDisabled) {
-      try {
-        const openVPNEnabledResponse = await serverAPI.callPluginMethod<{}, boolean>('is_openvpn_enabled', {});
-        setOpenVPNEnabled(openVPNEnabledResponse.result as boolean);
-      } catch (error) {
-        console.error(error);
-      }
-    }
-
-    try {
-      const response = await serverAPI.callPluginMethod<{}, Connection[]>('show', {});
-      const connections = response.result as Connection[];
-      const filtered = connections
-      .filter((connection) => ['vpn', 'wireguard'].includes(connection.type))
-      .sort((a, b) => {
-        if(a.name < b.name) return -1;
-        if(a.name > b.name) return 1;
-        return 0;
+      console.error('Error loading VN collection info:', error);
+      setVnInfo({ 
+        found: false, 
+        message: 'Erro ao carregar informações da coleção VN' 
       });
-
-      setConnections(filtered);
-    } catch (error) {
-      console.error(error);
     }
-
     setLoaded(true);
-  }
+  };
 
-  const toggleConnection = async (connection: Connection, switchValue: boolean) => {
-    await serverAPI.callPluginMethod((switchValue) ? 'up' : 'down', { uuid: connection.uuid });
-  }
+  const showResultModal = (result: ActionResult) => {
+    const title = result.success ? "✅ Sucesso!" : "❌ Erro";
+    const message = result.success && result.restart_recommended 
+      ? `${result.message}\n\n⚠️ Recomenda-se reiniciar o Steam ou alternar entre Desktop/Game Mode para que as mudanças sejam refletidas na interface.`
+      : result.message;
 
-  const toggleIpv6 = async(switchValue: boolean) => {
-    setIpv6Disabled(switchValue);
-    await serverAPI.callPluginMethod((switchValue) ? 'disable_ipv6' : 'enable_ipv6', {});
-  }
+    showModal(
+      <ConfirmModal
+        strTitle={title}
+        strDescription={message}
+        strOKButtonText="OK"
+        onOK={() => {
+          if (result.success) {
+            loadVNInfo(); // Recarrega as informações após sucesso
+          }
+        }}
+      />
+    );
+  };
 
-  const toggleOpenVPN = async(switchValue: boolean) => {
-    setOpenVPNEnabled(switchValue);
-    await serverAPI.callPluginMethod((switchValue) ? 'enable_openvpn' : 'disable_openvpn', {});
-  }
+  const handleHideGames = async () => {
+    if (!vnInfo.found || !vnInfo.visible_games) return;
+
+    showModal(
+      <ConfirmModal
+        strTitle="Confirmar Ação"
+        strDescription={`Tem certeza que deseja ocultar todos os ${vnInfo.visible_games} jogos visíveis da coleção 'VN'?`}
+        strOKButtonText="Sim, Ocultar"
+        strCancelButtonText="Cancelar"
+        onOK={async () => {
+          setIsProcessing(true);
+          try {
+            const response = await serverAPI.callPluginMethod<{}, ActionResult>('hide_vn_games', {});
+            const result = response.result as ActionResult;
+            showResultModal(result);
+          } catch (error) {
+            console.error('Error hiding VN games:', error);
+            showResultModal({
+              success: false,
+              message: 'Erro inesperado ao ocultar jogos',
+              affected_games: 0,
+              action: 'hide'
+            });
+          } finally {
+            setIsProcessing(false);
+          }
+        }}
+      />
+    );
+  };
+
+  const handleUnhideGames = async () => {
+    if (!vnInfo.found || !vnInfo.hidden_games) return;
+
+    showModal(
+      <ConfirmModal
+        strTitle="Confirmar Ação"
+        strDescription={`Tem certeza que deseja desocultar todos os ${vnInfo.hidden_games} jogos ocultos da coleção 'VN'?`}
+        strOKButtonText="Sim, Desocultar"
+        strCancelButtonText="Cancelar"
+        onOK={async () => {
+          setIsProcessing(true);
+          try {
+            const response = await serverAPI.callPluginMethod<{}, ActionResult>('unhide_vn_games', {});
+            const result = response.result as ActionResult;
+            showResultModal(result);
+          } catch (error) {
+            console.error('Error unhiding VN games:', error);
+            showResultModal({
+              success: false,
+              message: 'Erro inesperado ao desocultar jogos',
+              affected_games: 0,
+              action: 'unhide'
+            });
+          } finally {
+            setIsProcessing(false);
+          }
+        }}
+      />
+    );
+  };
+
+  const showInfoModal = () => {
+    const infoText = `Este plugin permite ocultar/desocultar todos os jogos da coleção 'VN' da sua biblioteca Steam.
+
+Como funciona:
+• O plugin edita o arquivo localconfig.vdf do Steam
+• Jogos ocultos são adicionados à coleção interna "Hidden"
+• É recomendado reiniciar o Steam após as mudanças
+
+Requisitos:
+• Deve existir uma coleção chamada "VN" na sua biblioteca
+• O Steam deve estar fechado ou você deve reiniciá-lo após as mudanças
+
+⚠️ Um backup do arquivo de configuração é criado automaticamente antes de cada modificação.`;
+
+    showModal(
+      <ConfirmModal
+        strTitle="ℹ️ Como Funciona"
+        strDescription={infoText}
+        strOKButtonText="Entendi"
+      />
+    );
+  };
 
   useEffect(() => {
-    loadConnections();
+    loadVNInfo();
   }, []);
 
   return (
-    <>
-      <PanelSection title="Connections">
-
-        {loaded && connections.length == 0 && <PanelSectionRow>
-          No Connections Found
-        </PanelSectionRow>}
-
-        {connections.length > 0 && connections.map((connection) => (
+    <Focusable>
+      <PanelSection title="Coleção VN">
+        
+        {!loaded && (
           <PanelSectionRow>
-            <ToggleField
-            bottomSeparator='standard'
-            checked={connection.connected}
-            label={connection.name}
-            description={`Type: ${connection.type}`}
-            onChange={(switchValue: boolean) => {
-              toggleConnection(connection, switchValue);
-            }} />
+            <div style={{ textAlign: 'center', padding: '10px' }}>
+              Carregando informações...
+            </div>
           </PanelSectionRow>
-        ))}
+        )}
+
+        {loaded && !vnInfo.found && (
+          <PanelSectionRow>
+            <div style={{ 
+              textAlign: 'center', 
+              padding: '10px',
+              color: '#ff6b6b'
+            }}>
+              <FaGamepad style={{ marginBottom: '8px', fontSize: '24px' }} />
+              <div>{vnInfo.message || 'Coleção VN não encontrada'}</div>
+            </div>
+          </PanelSectionRow>
+        )}
+
+        {loaded && vnInfo.found && (
+          <>
+            <PanelSectionRow>
+              <div style={{ 
+                padding: '10px',
+                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                borderRadius: '8px',
+                marginBottom: '10px'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
+                  <span>Total de jogos:</span>
+                  <strong>{vnInfo.total_games}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
+                  <span>Jogos visíveis:</span>
+                  <strong style={{ color: '#4ecdc4' }}>{vnInfo.visible_games}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>Jogos ocultos:</span>
+                  <strong style={{ color: '#ff9f43' }}>{vnInfo.hidden_games}</strong>
+                </div>
+              </div>
+            </PanelSectionRow>
+
+            <PanelSectionRow>
+              <ButtonItem
+                layout="below"
+                disabled={isProcessing || !vnInfo.visible_games}
+                onClick={handleHideGames}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <FaEyeSlash />
+                  <span>
+                    {isProcessing ? 'Processando...' : 
+                     !vnInfo.visible_games ? 'Nenhum jogo para ocultar' :
+                     `Ocultar ${vnInfo.visible_games} jogos`}
+                  </span>
+                </div>
+              </ButtonItem>
+            </PanelSectionRow>
+
+            <PanelSectionRow>
+              <ButtonItem
+                layout="below"
+                disabled={isProcessing || !vnInfo.hidden_games}
+                onClick={handleUnhideGames}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <FaEye />
+                  <span>
+                    {isProcessing ? 'Processando...' : 
+                     !vnInfo.hidden_games ? 'Nenhum jogo para desocultar' :
+                     `Desocultar ${vnInfo.hidden_games} jogos`}
+                  </span>
+                </div>
+              </ButtonItem>
+            </PanelSectionRow>
+          </>
+        )}
 
         <PanelSectionRow>
-          <ButtonItem onClick={() => {
-            Navigation.NavigateToExternalWeb('https://github.com/steve228uk/TunnelDeck#readme');
-            Navigation.CloseSideMenus();
-          }}>
-            How Do I Add Connections?
+          <ButtonItem
+            layout="below"
+            onClick={() => loadVNInfo()}
+            disabled={isProcessing}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <FaGamepad />
+              <span>Atualizar Informações</span>
+            </div>
           </ButtonItem>
         </PanelSectionRow>
 
       </PanelSection>
-      <PanelSection title="Settings">
-        <PanelSectionRow>
-          <ToggleField
-          bottomSeparator='standard'
-          checked={openVPNEnabled || openVPNDisabled}
-          label='Enable OpenVPN'
-          disabled={!loaded || openVPNDisabled}
-          description='Installs OpenVPN support for Network Manager'
-          onChange={toggleOpenVPN} />
-        </PanelSectionRow>
 
+      <PanelSection title="Ajuda">
         <PanelSectionRow>
-          <ToggleField
-          bottomSeparator='standard'
-          checked={ipv6Disabled}
-          label='Disable IPV6'
-          disabled={!activeConnection || !loaded}
-          description='Disables IPV6 support for the current connection. Required for some VPNs.'
-          onChange={toggleIpv6} />
+          <ButtonItem
+            layout="below"
+            onClick={showInfoModal}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <FaInfoCircle />
+              <span>Como Funciona</span>
+            </div>
+          </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
-    </>
+    </Focusable>
   );
 };
 
 export default definePlugin((serverApi: ServerAPI) => {
   return {
-    title: <div className={staticClasses.Title}>TunnelDeck</div>,
+    title: <div className={staticClasses.Title}>VN Hider</div>,
     content: <Content serverAPI={serverApi} />,
-    icon: <FaShieldAlt />,
+    icon: <FaEyeSlash />,
   };
 });

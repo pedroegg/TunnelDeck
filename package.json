@@ -1,28 +1,32 @@
 {
-  "name": "tunneldeck",
-  "version": "1.0.2",
-  "description": "Enables VPN support within Gaming Mode.",
+  "name": "vn-hider",
+  "version": "1.0.0",
+  "description": "Plugin para ocultar/desocultar jogos da coleção VN no Steam",
   "scripts": {
     "build": "shx rm -rf dist && rollup -c",
     "watch": "rollup -c -w"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/steve228uk/TunnelDeck.git"
+    "url": "git+https://github.com/seu-usuario/vn-hider.git"
   },
   "keywords": [
     "decky",
     "plugin",
-    "plugin-template",
     "steam-deck",
-    "deck"
+    "deck",
+    "visual-novel",
+    "vn",
+    "games",
+    "collections",
+    "hide"
   ],
-  "author": "Stephen Radford <steve228uk@gmail.com>",
-  "license": "BSD-3-Clause",
+  "author": "Seu Nome <seu.email@exemplo.com>",
+  "license": "MIT",
   "bugs": {
-    "url": "https://github.com/steve228uk/TunnelDeck/issues"
+    "url": "https://github.com/seu-usuario/vn-hider/issues"
   },
-  "homepage": "https://github.com/steve228uk/TunnelDeck#readme",
+  "homepage": "https://github.com/seu-usuario/vn-hider#readme",
   "devDependencies": {
     "@rollup/plugin-commonjs": "^21.1.0",
     "@rollup/plugin-json": "^4.1.0",
