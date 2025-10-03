@@ -1,55 +1,70 @@
-# TunnelDeck [![Chat](https://img.shields.io/badge/chat-on%20discord-7289da.svg)](https://discord.gg/ZU74G2NJzk)
+# Game Collection Manager
 
-![TunnelDeck Screenshot](https://user-images.githubusercontent.com/1169297/199478837-e3676b09-50a4-463b-ba03-46974d96537c.png)
+Um plugin para DeckyLoader que permite gerenciar coleções de jogos Steam no Steam Deck.
 
-TunnelDeck allows you to access any OpenVPN or WireGuard connections from the Network Manager. Any connections that are added in desktop mode or from the command line will be available to connect to from the TunnelDeck menu.
+## Funcionalidades
 
-TunnelDeck also has an option to install the OpenVPN package for Network manager as a [system extension](https://man.archlinux.org/man/systemd-sysext.8.en). This means that your file system can remain read only and `pacman` does not need to be configured.
+- **Ocultar jogos**: Oculta todos os jogos de uma coleção específica da sua biblioteca Steam
+- **Desocultar jogos**: Mostra novamente todos os jogos de uma coleção específica
+- **Interface simples**: Interface intuitiva com botões para executar as ações
+- **Seleção de coleção**: Escolha qual coleção gerenciar através de uma interface modal
+- **Backup automático**: Cria backups automáticos dos arquivos Steam antes de fazer alterações
 
-If you want to get in contact with the developers, we can be found in the **[SteamDeckHomebrew Discord](https://discord.gg/ZU74G2NJzk)**.
+## Como usar
 
-## Settings
+1. Instale o plugin no DeckyLoader
+2. Abra o plugin no menu do Steam Deck
+3. Selecione a coleção que deseja gerenciar (ex: "VN")
+4. Clique em "Ocultar Jogos da Coleção" para esconder todos os jogos da coleção
+5. Clique em "Desocultar Jogos da Coleção" para mostrar novamente todos os jogos
+6. Reinicie o Steam para ver as mudanças
 
-- **Enable OpenVPN:** Installs the Network Manager OpenVPN plugin.
-- **Disable IPV6:** - Disables IPV6 traffic on the current network connect (e.g. wlan). May be required for some VPNs that do not fully support IPV6.
+## Requisitos
 
-## :warning: Disclaimer :warning:
+- Steam Deck com DeckyLoader instalado
+- Biblioteca Python `vdf` (instalada automaticamente)
 
-Using a VPN to access Steam is **against their terms of service** and the developers of TunnelDeck take no responsibility for any action Valve may take against your account. While it's unlikely that you will be banned but we'd recommend avoiding purchasing games while connected to the VPN.
+## Como funciona
 
-**Note:** You may be logged out from Steam and will need to log back in if you remain connected to their servers while using a VPN.
+Este plugin modifica o arquivo `localconfig.vdf` do Steam, que contém as configurações das coleções do usuário. Quando você oculta jogos, eles são adicionados à coleção interna "Hidden" do Steam. Quando desoculta, são removidos dessa coleção.
 
-## Usage
+## Avisos importantes
 
-Connecting to a VPN in TunnelDeck currently requires it to be setup in desktop mode — usually with a `.conf` or `.ovpn` file provided my your VPN provider.
+- **Sempre faça backup**: Este plugin modifica arquivos do Steam. Sempre tenha backups antes de usar
+- **Reinicie o Steam**: Após fazer alterações, reinicie o Steam para ver as mudanças
+- **Coleções existentes**: O plugin funciona com coleções que você já criou no Steam
 
-### VPN Connection Creation/Import
+## Instalação
 
-From desktop mode, open the **System Settings** and select **Connections** in the **Network** section from the sidebar.
+1. Clone este repositório
+2. Instale as dependências Python: `pip install -r requirements.txt`
+3. Compile o plugin: `npm run build`
+4. Instale no DeckyLoader
 
-To create a new VPN connection, click the **+** button and scroll down to the **Other** section. Select the **Import VPN connection...** option and select the `.conf` or `.ovpn` file provided by your VPN provider.
+## Desenvolvimento
 
-![Import VPN connection…](https://user-images.githubusercontent.com/1169297/199479273-7b0164bd-2dd0-4779-9c18-304615f07a72.png)
-
-Some VPN connections required a username and password. These should be entered in the **VPN** tab of the newly created connection. It's important that the **Store password for all users (not encrypted)** option is selected as TunnelDeck establishes the VPN connection as the root user.
-
-![Store password for all users (not encrypted)](https://user-images.githubusercontent.com/1169297/199479268-5b775a63-fc17-4c99-afec-fb4c8daa01d4.png)
-
-### Connecting to a VPN
-
-Once the connection has been created and saved in Desktop Mode, TunnelDeck is ready to be used in Gaming Mode.
-
-Open the quick access menu by clicking the **...** on your Steam Deck and select TunnelDeck from the Decky Plugins panel. Here you'll be able to see all of the connections you have in Network Manager and simply click on the toggle to connect or disconnect from the VPN.
-
-## Credits
-
-- [Stephen Radford](https://twitter.com/steve228uk) - Developer
-- [AAGaming](https://aa.catvibers.me) - Answering my annoying questions
-- [Kevin Wammer](https://overkill.wtf) - Idea and name
-
-## Building the Plugin Manually
+Para desenvolver este plugin:
 
 ```bash
-pnpm i
-pnpm run build
+# Instalar dependências
+npm install
+pip install -r requirements.txt
+
+# Compilar em modo watch
+npm run watch
+
+# Compilar para produção
+npm run build
 ```
+
+## Estrutura do projeto
+
+- `main.py`: Backend Python com lógica de manipulação das coleções Steam
+- `src/index.tsx`: Frontend React com interface do usuário
+- `plugin.json`: Configurações do plugin
+- `package.json`: Dependências Node.js
+- `requirements.txt`: Dependências Python
+
+## Licença
+
+MIT License

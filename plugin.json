@@ -1,10 +1,10 @@
 {
-  "name": "TunnelDeck",
-  "author": "Stephen Radford",
+  "name": "GameCollectionManager",
+  "author": "Seu Nome",
   "flags": ["root"],
   "publish": {
-    "tags": ["vpn", "root"],
-    "description": "Enables VPN support within Gaming Mode and activates OpenVPN support for Network Manager.",
+    "tags": ["steam", "games", "collections"],
+    "description": "Gerencia coleções de jogos Steam - permite ocultar/desocultar jogos da coleção VN.",
     "image": "https://user-images.githubusercontent.com/1169297/199478837-e3676b09-50a4-463b-ba03-46974d96537c.png"
   }
 }

@@ -4,9 +4,11 @@ import {
   PanelSectionRow,
   ServerAPI,
   staticClasses,
-  ToggleField,
   ButtonItem,
-  Navigation
+  Field,
+  showModal,
+  ModalRoot,
+  Button
 } from "decky-frontend-lib";
 
 import {
@@ -15,139 +17,238 @@ import {
   useState
 } from "react";
 
-import { FaShieldAlt } from "react-icons/fa";
+import { FaGamepad, FaEye, FaEyeSlash, FaList } from "react-icons/fa";
 
-type Connection = {
-  name: string,
-  uuid: string,
-  type: string,
-  connected: boolean,
-  ipv6_disabled?: boolean
+type Collection = {
+  display_name: string;
+  appids: number[];
+  count: number;
+}
+
+type CollectionInfo = {
+  [key: string]: Collection;
 }
 
 const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
+  const [loaded, setLoaded] = useState(false);
+  const [steamId, setSteamId] = useState<string>("");
+  const [collections, setCollections] = useState<CollectionInfo>({});
+  const [selectedCollection, setSelectedCollection] = useState<string>("VN");
+  const [hiddenCount, setHiddenCount] = useState<number>(0);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<string>("");
 
-  const [ loaded, setLoaded ] = useState(false);
-  const [ connections, setConnections ] = useState<Connection[]>([]);
-  const [ activeConnection, setActiveConnection ] = useState<Connection>();
-  const [ ipv6Disabled, setIpv6Disabled ] = useState(false);
-  const [ openVPNEnabled, setOpenVPNEnabled ] = useState(false);
-  const [ openVPNDisabled, setOpenVPNDisabled ] = useState(false);
-
-  const loadConnections = async () => {
-
+  const loadData = async () => {
     try {
-      const activeConnectionResponse = await serverAPI.callPluginMethod<{}, Connection>('active_connection', {});
-      const activeConnection = activeConnectionResponse.result as Connection;
-      setActiveConnection(activeConnection);
-      setIpv6Disabled((activeConnection.ipv6_disabled) ? true : false);
+      setLoading(true);
+      
+      // Obtém o Steam ID
+      const steamIdResponse = await serverAPI.callPluginMethod<{}, string>('get_steam_user_id', {});
+      const currentSteamId = steamIdResponse.result as string;
+      setSteamId(currentSteamId);
+
+      // Obtém as coleções
+      const collectionsResponse = await serverAPI.callPluginMethod<{ steamid: string }, CollectionInfo>('get_collections', { steamid: currentSteamId });
+      const collectionsData = collectionsResponse.result as CollectionInfo;
+      setCollections(collectionsData);
+
+      // Obtém contagem de jogos ocultos
+      const hiddenCountResponse = await serverAPI.callPluginMethod<{ steamid: string }, number>('get_hidden_games_count', { steamid: currentSteamId });
+      const hiddenCountData = hiddenCountResponse.result as number;
+      setHiddenCount(hiddenCountData);
+
+      setLoaded(true);
     } catch (error) {
-      console.error(error);
+      console.error("Erro ao carregar dados:", error);
+      setMessage("Erro ao carregar dados do Steam");
+    } finally {
+      setLoading(false);
     }
+  };
 
+  const hideCollectionGames = async () => {
+    if (!selectedCollection) return;
+    
     try {
-      const openVPNDisabled = await serverAPI.callPluginMethod<{}, boolean>('is_openvpn_pacman_installed', {});
-      setOpenVPNDisabled(openVPNDisabled.result as boolean);
-    } catch (error) {
-      console.error(error);
-    }
-
-    if(!openVPNDisabled) {
-      try {
-        const openVPNEnabledResponse = await serverAPI.callPluginMethod<{}, boolean>('is_openvpn_enabled', {});
-        setOpenVPNEnabled(openVPNEnabledResponse.result as boolean);
-      } catch (error) {
-        console.error(error);
-      }
-    }
-
-    try {
-      const response = await serverAPI.callPluginMethod<{}, Connection[]>('show', {});
-      const connections = response.result as Connection[];
-      const filtered = connections
-      .filter((connection) => ['vpn', 'wireguard'].includes(connection.type))
-      .sort((a, b) => {
-        if(a.name < b.name) return -1;
-        if(a.name > b.name) return 1;
-        return 0;
+      setLoading(true);
+      setMessage("");
+      
+      const response = await serverAPI.callPluginMethod<{ steamid: string; collection_name: string }, any>('hide_collection_games', {
+        steamid: steamId,
+        collection_name: selectedCollection
       });
-
-      setConnections(filtered);
+      
+      const result = response.result as any;
+      setMessage(result.message || `Jogos da coleção '${selectedCollection}' ocultados com sucesso!`);
+      
+      // Recarrega os dados
+      await loadData();
+      
     } catch (error) {
-      console.error(error);
+      console.error("Erro ao ocultar jogos:", error);
+      setMessage("Erro ao ocultar jogos da coleção");
+    } finally {
+      setLoading(false);
     }
+  };
 
-    setLoaded(true);
-  }
+  const showCollectionGames = async () => {
+    if (!selectedCollection) return;
+    
+    try {
+      setLoading(true);
+      setMessage("");
+      
+      const response = await serverAPI.callPluginMethod<{ steamid: string; collection_name: string }, any>('show_collection_games', {
+        steamid: steamId,
+        collection_name: selectedCollection
+      });
+      
+      const result = response.result as any;
+      setMessage(result.message || `Jogos da coleção '${selectedCollection}' desocultados com sucesso!`);
+      
+      // Recarrega os dados
+      await loadData();
+      
+    } catch (error) {
+      console.error("Erro ao desocultar jogos:", error);
+      setMessage("Erro ao desocultar jogos da coleção");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const toggleConnection = async (connection: Connection, switchValue: boolean) => {
-    await serverAPI.callPluginMethod((switchValue) ? 'up' : 'down', { uuid: connection.uuid });
-  }
-
-  const toggleIpv6 = async(switchValue: boolean) => {
-    setIpv6Disabled(switchValue);
-    await serverAPI.callPluginMethod((switchValue) ? 'disable_ipv6' : 'enable_ipv6', {});
-  }
-
-  const toggleOpenVPN = async(switchValue: boolean) => {
-    setOpenVPNEnabled(switchValue);
-    await serverAPI.callPluginMethod((switchValue) ? 'enable_openvpn' : 'disable_openvpn', {});
-  }
+  const showCollectionsModal = () => {
+    showModal(
+      <ModalRoot>
+        <div style={{ padding: "20px" }}>
+          <div style={{ fontWeight: "bold", fontSize: "18px", marginBottom: "16px" }}>
+            Coleções Disponíveis
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "20px" }}>
+            {Object.entries(collections).map(([key, collection]) => (
+              <div key={key} style={{ 
+                padding: "8px", 
+                border: "1px solid #ccc", 
+                borderRadius: "4px",
+                backgroundColor: selectedCollection === collection.display_name ? "#007acc" : "transparent",
+                color: selectedCollection === collection.display_name ? "white" : "inherit",
+                cursor: "pointer"
+              }} onClick={() => setSelectedCollection(collection.display_name)}>
+                <div style={{ fontWeight: "bold" }}>{collection.display_name}</div>
+                <div style={{ fontSize: "12px", opacity: 0.8 }}>
+                  {collection.count} jogos
+                </div>
+              </div>
+            ))}
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <Button onClick={() => showModal(null)}>Fechar</Button>
+          </div>
+        </div>
+      </ModalRoot>
+    );
+  };
 
   useEffect(() => {
-    loadConnections();
+    loadData();
   }, []);
+
 
   return (
     <>
-      <PanelSection title="Connections">
-
-        {loaded && connections.length == 0 && <PanelSectionRow>
-          No Connections Found
-        </PanelSectionRow>}
-
-        {connections.length > 0 && connections.map((connection) => (
+      <PanelSection title="Gerenciador de Coleções">
+        {!loaded && (
           <PanelSectionRow>
-            <ToggleField
-            bottomSeparator='standard'
-            checked={connection.connected}
-            label={connection.name}
-            description={`Type: ${connection.type}`}
-            onChange={(switchValue: boolean) => {
-              toggleConnection(connection, switchValue);
-            }} />
+            <div style={{ textAlign: "center", padding: "20px" }}>
+              {loading ? "Carregando..." : "Clique em 'Carregar Dados' para começar"}
+            </div>
           </PanelSectionRow>
-        ))}
+        )}
 
-        <PanelSectionRow>
-          <ButtonItem onClick={() => {
-            Navigation.NavigateToExternalWeb('https://github.com/steve228uk/TunnelDeck#readme');
-            Navigation.CloseSideMenus();
-          }}>
-            How Do I Add Connections?
-          </ButtonItem>
-        </PanelSectionRow>
+        {loaded && (
+          <>
+            <PanelSectionRow>
+              <Field
+                label="Coleção Selecionada"
+                description={`Coleção atual: ${selectedCollection}`}
+                icon={<FaList />}
+              >
+                <ButtonItem
+                  onClick={showCollectionsModal}
+                  disabled={loading}
+                >
+                  Selecionar Coleção
+                </ButtonItem>
+              </Field>
+            </PanelSectionRow>
 
+            <PanelSectionRow>
+              <Field
+                label="Jogos Ocultos"
+                description={`Total de jogos ocultos: ${hiddenCount}`}
+                icon={<FaEyeSlash />}
+              />
+            </PanelSectionRow>
+
+            <PanelSectionRow>
+              <ButtonItem
+                onClick={hideCollectionGames}
+                disabled={loading || !selectedCollection}
+                icon={<FaEyeSlash />}
+              >
+                Ocultar Jogos da Coleção
+              </ButtonItem>
+            </PanelSectionRow>
+
+            <PanelSectionRow>
+              <ButtonItem
+                onClick={showCollectionGames}
+                disabled={loading || !selectedCollection}
+                icon={<FaEye />}
+              >
+                Desocultar Jogos da Coleção
+              </ButtonItem>
+            </PanelSectionRow>
+
+            <PanelSectionRow>
+              <ButtonItem
+                onClick={loadData}
+                disabled={loading}
+                icon={<FaGamepad />}
+              >
+                Recarregar Dados
+              </ButtonItem>
+            </PanelSectionRow>
+          </>
+        )}
+
+        {message && (
+          <PanelSectionRow>
+            <div style={{ 
+              padding: "10px", 
+              backgroundColor: message.includes("Erro") ? "#ff4444" : "#44ff44",
+              color: "white",
+              borderRadius: "4px",
+              textAlign: "center"
+            }}>
+              {message}
+            </div>
+          </PanelSectionRow>
+        )}
       </PanelSection>
-      <PanelSection title="Settings">
-        <PanelSectionRow>
-          <ToggleField
-          bottomSeparator='standard'
-          checked={openVPNEnabled || openVPNDisabled}
-          label='Enable OpenVPN'
-          disabled={!loaded || openVPNDisabled}
-          description='Installs OpenVPN support for Network Manager'
-          onChange={toggleOpenVPN} />
-        </PanelSectionRow>
 
+      <PanelSection title="Informações">
         <PanelSectionRow>
-          <ToggleField
-          bottomSeparator='standard'
-          checked={ipv6Disabled}
-          label='Disable IPV6'
-          disabled={!activeConnection || !loaded}
-          description='Disables IPV6 support for the current connection. Required for some VPNs.'
-          onChange={toggleIpv6} />
+          <div style={{ fontSize: "12px", color: "#666", lineHeight: "1.4" }}>
+            <strong>Como usar:</strong><br/>
+            1. Selecione uma coleção da sua biblioteca Steam<br/>
+            2. Use "Ocultar" para esconder todos os jogos da coleção<br/>
+            3. Use "Desocultar" para mostrar todos os jogos da coleção<br/>
+            4. Reinicie o Steam para ver as mudanças<br/><br/>
+            <strong>Nota:</strong> Este plugin modifica arquivos do Steam. 
+            Sempre faça backup antes de usar.
+          </div>
         </PanelSectionRow>
       </PanelSection>
     </>
@@ -156,8 +257,8 @@ const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
 
 export default definePlugin((serverApi: ServerAPI) => {
   return {
-    title: <div className={staticClasses.Title}>TunnelDeck</div>,
+    title: <div className={staticClasses.Title}>Game Collection Manager</div>,
     content: <Content serverAPI={serverApi} />,
-    icon: <FaShieldAlt />,
+    icon: <FaGamepad />,
   };
 });
