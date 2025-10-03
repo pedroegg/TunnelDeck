@@ -1,10 +1,10 @@
 {
-  "name": "TunnelDeck",
-  "author": "Stephen Radford",
-  "flags": ["root"],
+  "name": "VN Hider",
+  "author": "Seu Nome",
+  "flags": [],
   "publish": {
-    "tags": ["vpn", "root"],
-    "description": "Enables VPN support within Gaming Mode and activates OpenVPN support for Network Manager.",
-    "image": "https://user-images.githubusercontent.com/1169297/199478837-e3676b09-50a4-463b-ba03-46974d96537c.png"
+    "tags": ["games", "collections", "visual-novel", "library"],
+    "description": "Plugin para ocultar/desocultar todos os jogos da coleção 'VN' na biblioteca Steam. Permite gerenciar facilmente a visibilidade de Visual Novels com apenas um clique.",
+    "image": ""
   }
 }

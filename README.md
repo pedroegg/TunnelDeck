@@ -1,55 +1,118 @@
-# TunnelDeck [![Chat](https://img.shields.io/badge/chat-on%20discord-7289da.svg)](https://discord.gg/ZU74G2NJzk)
+# VN Hider - Plugin para DeckyLoader
 
-![TunnelDeck Screenshot](https://user-images.githubusercontent.com/1169297/199478837-e3676b09-50a4-463b-ba03-46974d96537c.png)
+Um plugin para Steam Deck que permite ocultar/desocultar todos os jogos da coleção "VN" (Visual Novels) com apenas um clique.
 
-TunnelDeck allows you to access any OpenVPN or WireGuard connections from the Network Manager. Any connections that are added in desktop mode or from the command line will be available to connect to from the TunnelDeck menu.
+## 🎯 Funcionalidades
 
-TunnelDeck also has an option to install the OpenVPN package for Network manager as a [system extension](https://man.archlinux.org/man/systemd-sysext.8.en). This means that your file system can remain read only and `pacman` does not need to be configured.
+- **Ocultar todos os VNs**: Oculta todos os jogos da coleção "VN" da sua biblioteca Steam
+- **Desocultar todos os VNs**: Torna visíveis novamente todos os jogos da coleção "VN"
+- **Interface intuitiva**: Mostra estatísticas da coleção (total, visíveis, ocultos)
+- **Confirmação de ações**: Modais de confirmação para evitar ações acidentais
+- **Backup automático**: Cria backup do arquivo de configuração antes de modificações
+- **Informações detalhadas**: Modal explicativo sobre como o plugin funciona
 
-If you want to get in contact with the developers, we can be found in the **[SteamDeckHomebrew Discord](https://discord.gg/ZU74G2NJzk)**.
+## 📋 Pré-requisitos
 
-## Settings
+- Steam Deck com DeckyLoader instalado
+- Uma coleção chamada "VN" na sua biblioteca Steam
+- Python com a biblioteca `vdf` (instalada automaticamente pelo plugin)
 
-- **Enable OpenVPN:** Installs the Network Manager OpenVPN plugin.
-- **Disable IPV6:** - Disables IPV6 traffic on the current network connect (e.g. wlan). May be required for some VPNs that do not fully support IPV6.
+## 🚀 Instalação
 
-## :warning: Disclaimer :warning:
+1. Clone este repositório ou baixe os arquivos
+2. Copie a pasta do plugin para o diretório de plugins do DeckyLoader
+3. Reinicie o DeckyLoader ou recarregue os plugins
 
-Using a VPN to access Steam is **against their terms of service** and the developers of TunnelDeck take no responsibility for any action Valve may take against your account. While it's unlikely that you will be banned but we'd recommend avoiding purchasing games while connected to the VPN.
+## 💡 Como Usar
 
-**Note:** You may be logged out from Steam and will need to log back in if you remain connected to their servers while using a VPN.
+1. Abra o menu lateral do DeckyLoader no Steam Deck
+2. Encontre o plugin "VN Hider" (ícone de olho cortado)
+3. Visualize as estatísticas da sua coleção VN
+4. Use os botões para ocultar ou desocultar todos os jogos
+5. Confirme a ação no modal que aparecer
+6. Reinicie o Steam ou alterne entre Desktop/Game Mode para ver as mudanças
 
-## Usage
+## ⚙️ Como Funciona
 
-Connecting to a VPN in TunnelDeck currently requires it to be setup in desktop mode — usually with a `.conf` or `.ovpn` file provided my your VPN provider.
+O plugin funciona editando o arquivo `localconfig.vdf` do Steam, onde ficam armazenadas as coleções do usuário. Especificamente:
 
-### VPN Connection Creation/Import
+- Jogos ocultos são tratados como uma coleção interna chamada "Hidden"
+- O plugin adiciona/remove os IDs dos jogos da coleção VN à coleção Hidden
+- Um backup é criado automaticamente antes de cada modificação
+- As mudanças são refletidas após reiniciar o Steam
 
-From desktop mode, open the **System Settings** and select **Connections** in the **Network** section from the sidebar.
+## 🔧 Desenvolvimento
 
-To create a new VPN connection, click the **+** button and scroll down to the **Other** section. Select the **Import VPN connection...** option and select the `.conf` or `.ovpn` file provided by your VPN provider.
+### Estrutura do Projeto
 
-![Import VPN connection…](https://user-images.githubusercontent.com/1169297/199479273-7b0164bd-2dd0-4779-9c18-304615f07a72.png)
+```
+vn-hider/
+├── main.py              # Backend Python
+├── src/
+│   └── index.tsx        # Frontend React/TypeScript
+├── plugin.json          # Metadados do plugin
+├── package.json         # Dependências Node.js
+├── tsconfig.json        # Configuração TypeScript
+├── rollup.config.js     # Configuração de build
+└── README.md           # Este arquivo
+```
 
-Some VPN connections required a username and password. These should be entered in the **VPN** tab of the newly created connection. It's important that the **Store password for all users (not encrypted)** option is selected as TunnelDeck establishes the VPN connection as the root user.
-
-![Store password for all users (not encrypted)](https://user-images.githubusercontent.com/1169297/199479268-5b775a63-fc17-4c99-afec-fb4c8daa01d4.png)
-
-### Connecting to a VPN
-
-Once the connection has been created and saved in Desktop Mode, TunnelDeck is ready to be used in Gaming Mode.
-
-Open the quick access menu by clicking the **...** on your Steam Deck and select TunnelDeck from the Decky Plugins panel. Here you'll be able to see all of the connections you have in Network Manager and simply click on the toggle to connect or disconnect from the VPN.
-
-## Credits
-
-- [Stephen Radford](https://twitter.com/steve228uk) - Developer
-- [AAGaming](https://aa.catvibers.me) - Answering my annoying questions
-- [Kevin Wammer](https://overkill.wtf) - Idea and name
-
-## Building the Plugin Manually
+### Comandos de Desenvolvimento
 
 ```bash
-pnpm i
+# Instalar dependências
+pnpm install
+
+# Build do projeto
 pnpm run build
+
+# Desenvolvimento com watch
+pnpm run watch
 ```
+
+## ⚠️ Avisos Importantes
+
+- **Backup**: O plugin cria backups automáticos, mas é recomendado fazer backup manual do `localconfig.vdf`
+- **Steam fechado**: Para melhores resultados, feche o Steam antes de usar o plugin
+- **Reinicialização**: Sempre reinicie o Steam após usar o plugin para ver as mudanças
+- **Coleção VN**: Certifique-se de que existe uma coleção chamada "VN" na sua biblioteca
+
+## 🐛 Solução de Problemas
+
+### "Coleção VN não encontrada"
+- Verifique se você tem uma coleção chamada exatamente "VN" na sua biblioteca Steam
+- A coleção deve conter pelo menos um jogo
+
+### "Mudanças não aparecem"
+- Reinicie completamente o Steam
+- Alterne entre Desktop Mode e Game Mode
+- Verifique se o Steam estava fechado durante a operação
+
+### "Erro ao salvar configurações"
+- Verifique se o Steam está fechado
+- Confirme que você tem permissões de escrita no diretório do Steam
+- Verifique o log em `/tmp/vn-hider.log`
+
+## 📝 Logs
+
+O plugin gera logs em `/tmp/vn-hider.log` para ajudar na solução de problemas.
+
+## 🤝 Contribuições
+
+Contribuições são bem-vindas! Sinta-se livre para:
+
+- Reportar bugs
+- Sugerir melhorias
+- Enviar pull requests
+- Melhorar a documentação
+
+## 📄 Licença
+
+Este projeto está licenciado sob a Licença MIT - veja o arquivo LICENSE para detalhes.
+
+## 🙏 Agradecimentos
+
+- Comunidade DeckyLoader
+- Desenvolvedores do Steam Deck
+- Biblioteca python-vdf
+- Todos que contribuíram com informações sobre o formato VDF do Steam

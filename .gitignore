@@ -1,46 +1,35 @@
-lib-cov
-*.seed
+# Dependencies
+node_modules/
+pnpm-lock.yaml
+
+# Build output
+dist/
+
+# Logs
 *.log
-*.csv
-*.dat
-*.out
-*.pid
-*.gz
+/tmp/vn-hider.log
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# IDE
+.vscode/
+.idea/
 *.swp
+*.swo
 
-pids
-logs
-results
-tmp
-
-# Coverage reports
-coverage
-
-# API keys and secrets
-.env
-
-# Dependency directory
-node_modules
-bower_components
-
-# Editors
-.idea
-*.iml
-
-# OS metadata
+# OS
 .DS_Store
 Thumbs.db
 
-# Ignore built ts files
-dist/
+# Backup files
+*.backup
+*.bak
 
-__pycache__/
-
-/.yalc
-yalc.lock
-
-.vscode/settings.json
-
-# Ignore output folder
-
-backend/out
+# Test files
+test_*
+*_test.py
